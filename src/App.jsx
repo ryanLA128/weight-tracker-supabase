@@ -3,7 +3,14 @@ import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContai
 import { motion } from "framer-motion";
 import { Save, Upload, Download, Trash2, Pencil, Target, Ruler, Calendar, RefreshCcw, LogOut, User, AlertTriangle, Eye } from "lucide-react";
 import { createClient } from "@supabase/supabase-js";
+import { registerSW } from 'virtual:pwa-register'
+registerSW({ immediate: true })
 
+ReactDOM.createRoot(document.getElementById('root')).render(
+  <React.StrictMode>
+    <App />
+  </React.StrictMode>
+)
 /**
  * MULTI‑USER + DATABASE (Supabase) — MAGIC LINK LOGIN (passwordless)
  * ----------------------------------------------------------------------------

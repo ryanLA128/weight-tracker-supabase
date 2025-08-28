@@ -13,6 +13,7 @@ import { createClient } from "@supabase/supabase-js";
  * 1) Env vars in `.env` or Vercel Project Settings:
  *    - VITE_SUPABASE_URL
  *    - VITE_SUPABASE_ANON_KEY
+ *    - VITE_REDIRECT_URL (set to your Production URL e.g. https://your-app.vercel.app)
  * 2) Supabase → Auth → Email: enable **Magic Link**.
  * 3) Supabase → Auth → URL Configuration: set Site URL + Additional Redirect URLs
  *    (include http://localhost:5173 for dev and your prod domain).
@@ -22,12 +23,19 @@ import { createClient } from "@supabase/supabase-js";
  */
 
 // ===== Env + Supabase client =================================================
-const SB_URL = (import.meta.env.VITE_SUPABASE_URL || '').replace(/^﻿/, '').trim();
+const SB_URL = (import.meta.env.VITE_SUPABASE_URL || '').replace(/^﻿|^﻿/, '').trim();
 const SB_KEY = (import.meta.env.VITE_SUPABASE_ANON_KEY || '').trim();
+const REDIRECT_URL = (import.meta.env.VITE_REDIRECT_URL || window.location.origin).trim();
 const hasEnv = Boolean(SB_URL && SB_KEY);
 let supabase = null;
 if (hasEnv) {
-  supabase = createClient(SB_URL, SB_KEY, { auth: { persistSession: true, autoRefreshToken: true } });
+  supabase = createClient(SB_URL, SB_KEY, {
+    auth: {
+      persistSession: true,
+      autoRefreshToken: true,
+      storage: localStorage, // explicit for iOS PWA
+    },
+  });
 }
 
 function EnvMissing() {
@@ -37,9 +45,10 @@ function EnvMissing() {
         <div className="flex items-center gap-2 text-xl font-semibold mb-3"><AlertTriangle size={18} className="text-amber-600" /> Environment not set</div>
         <ol className="list-decimal ml-5 space-y-2 text-sm text-slate-700">
           <li>Create a file named <code>.env</code> in the project root (next to <code>package.json</code>).</li>
-          <li>Paste these two lines (no quotes):
+          <li>Paste these three lines (no quotes):
             <pre className="mt-2 p-2 bg-slate-50 border rounded">VITE_SUPABASE_URL=YOUR_URL
-              VITE_SUPABASE_ANON_KEY=YOUR_ANON_KEY</pre>
+              VITE_SUPABASE_ANON_KEY=YOUR_ANON_KEY
+              VITE_REDIRECT_URL=https://your-production.vercel.app</pre>
           </li>
           <li>Stop and restart the dev server (<code>Ctrl+C</code> then <code>npm run dev</code>).</li>
         </ol>
@@ -82,6 +91,33 @@ export default function WeightTrackerApp() {
       sub = supabase.auth.onAuthStateChange((_evt, s) => setSession(s));
     })();
     return () => { sub?.data?.subscription?.unsubscribe?.(); };
+  }, []);
+
+  // --- Handle magic-link / OAuth callback (PWA-friendly)
+  useEffect(() => {
+    if (!supabase) return;
+    (async () => {
+      // if we already have a session, nothing to do
+      const { data: current } = await supabase.auth.getSession();
+      if (current?.session) return;
+
+      const hash = window.location.hash || '';
+      const query = window.location.search || '';
+      if (hash.includes('access_token') || /[?&]code=/.test(query)) {
+        const input = hash || query;
+        const { data, error } = await supabase.auth.exchangeCodeForSession(input);
+        if (error) {
+          console.error('Session exchange error', error);
+        } else {
+          setSession(data.session);
+        }
+        // Clean tokens from URL
+        const url = new URL(window.location.href);
+        url.hash = '';
+        url.search = '';
+        window.history.replaceState({}, '', url.toString());
+      }
+    })();
   }, []);
 
   // --- Load profile + entries
@@ -166,6 +202,7 @@ export default function WeightTrackerApp() {
   const onDelete = async (id) => { if (!confirm('Delete this entry?')) return; await deleteEntry(id); };
   const clearAll = async () => { if (!confirm('This will remove ALL entries for you.')) return; if (!supabase || !user) return; const { error } = await supabase.from('weights').delete().eq('user_id', user.id); if (error) { console.error(error); alert('Failed to clear'); return; } setEntries(prev => prev.filter(e => e.user_id !== user.id)); };
 
+
   // ---------- CSV Export/Import ----------
   const exportCSV = () => {
     const header = "date,weight_kg,note\\n";
@@ -191,9 +228,22 @@ export default function WeightTrackerApp() {
     if (error) { console.error(error); alert('Import failed'); return; }
     setEntries(prev => [...prev, ...batch.map(({ user_id, ...r }) => r)].sort((a, b) => a.date.localeCompare(b.date)));
   };
-  // --- Auth helpers
-  const signInWithEmail = async (email) => { const { error } = await supabase.auth.signInWithOtp({ email, options: { emailRedirectTo: window.location.origin } }); if (error) alert(error.message); else alert('Check your email for a magic link'); };
-  const signInWithProvider = async (provider) => { const { error } = await supabase.auth.signInWithOAuth({ provider, options: { redirectTo: window.location.origin } }); if (error) alert(error.message); };
+
+  // --- Auth helpers (use stable redirect URL)
+  const signInWithEmail = async (email) => {
+    const { error } = await supabase.auth.signInWithOtp({
+      email,
+      options: { emailRedirectTo: REDIRECT_URL },
+    });
+    if (error) alert(error.message); else alert('Check your email for a magic link');
+  };
+  const signInWithProvider = async (provider) => {
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider,
+      options: { redirectTo: REDIRECT_URL },
+    });
+    if (error) alert(error.message);
+  };
   const signOut = async () => { await supabase.auth.signOut(); };
 
   // --- UI (signed out)

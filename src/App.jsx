@@ -667,7 +667,8 @@ function ConnectionsModal({ supabase, user, onClose, onPeersChange }) {
 
   return (
     <div className="fixed inset-0 z-50 bg-black/40 grid place-items-center p-4">
-      <div className="w-full max-w-xl bg-white rounded-2xl border shadow p-4 grid gap-4">
+      {/* Responsive/narrower modal width */}
+      <div className="w-full max-w-xl sm:max-w-lg md:max-w-xl bg-white rounded-2xl border shadow p-4 grid gap-4">
         <div className="text-lg font-semibold flex items-center gap-2">
           <Link2 size={18} /> Connections
         </div>
@@ -684,12 +685,20 @@ function ConnectionsModal({ supabase, user, onClose, onPeersChange }) {
 
           <div className="p-3 rounded-xl border">
             <div className="font-medium mb-2">Accept a request</div>
-            <div className="flex gap-2">
-              <input className="flex-1 px-3 py-2 rounded-lg border"
+            {/* FIX: prevent overflow on narrow screens */}
+            <div className="flex items-center gap-2 w-full">
+              <input
+                className="flex-1 min-w-0 px-3 py-2 rounded-lg border"
                 placeholder="6-digit code"
                 value={code}
-                onChange={(e) => setCode(e.target.value.replace(/[^0-9]/g, ''))} />
-              <button onClick={acceptByCode} className="border px-3 py-2 rounded-lg">Accept</button>
+                onChange={(e) => setCode(e.target.value.replace(/[^0-9]/g, ''))}
+              />
+              <button
+                onClick={acceptByCode}
+                className="flex-none whitespace-nowrap border px-3 py-2 rounded-lg"
+              >
+                Accept
+              </button>
             </div>
           </div>
         </div>
